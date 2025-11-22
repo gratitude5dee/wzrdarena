@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { generateText } from "ai"
-import { createGateway } from "@ai-sdk/gateway"
+import * as fal from "@fal-ai/client"
+import { FAL_MODELS } from "@/components/image-combiner/constants"
 
 export const dynamic = "force-dynamic"
 
@@ -22,13 +22,13 @@ interface ErrorResponse {
 
 export async function POST(request: NextRequest) {
   try {
-    const apiKey = process.env.AI_GATEWAY_API_KEY
+    const apiKey = process.env.FAL_API_KEY
 
     if (!apiKey) {
       return NextResponse.json<ErrorResponse>(
         {
           error: "Configuration error",
-          details: "No AI Gateway API key configured. Please add AI_GATEWAY_API_KEY to environment variables.",
+          details: "No Fal AI API key configured. Please add FAL_API_KEY to environment variables.",
         },
         { status: 500 },
       )
@@ -54,60 +54,39 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const geminiAspectRatioMap: Record<string, string> = {
-      portrait: "9:16",
-      landscape: "16:9",
-      wide: "21:9",
-      "4:3": "4:3",
-      "3:4": "3:4",
-      "3:2": "3:2",
-      "2:3": "2:3",
-      "5:4": "5:4",
-      "4:5": "4:5",
-      square: "1:1",
-    }
-
-    const geminiAspectRatio = geminiAspectRatioMap[aspectRatio] || "1:1"
-
-    const gateway = createGateway({
-      apiKey: apiKey,
+    fal.config({
+      credentials: apiKey,
     })
 
-    const model = gateway("google/gemini-3-pro-image")
-
     if (mode === "text-to-image") {
-      const imageGenerationPrompt = `Generate a high-quality image based on this description: ${prompt}. The image should be visually appealing and match the description as closely as possible.`
-
-      const result = await generateText({
-        model,
-        prompt: imageGenerationPrompt,
-        providerOptions: {
-          google: {
-            responseModalities: ["IMAGE"],
-            imageConfig: {
-              aspectRatio: geminiAspectRatio,
-            },
+      try {
+        const result = await fal.subscribe<{
+          images: Array<{ url: string }>
+          timings: Record<string, unknown>
+        }>(FAL_MODELS.NANO_BANANA_TEXT_TO_IMAGE, {
+          input: {
+            prompt: prompt,
+            aspect_ratio: aspectRatio || "1:1",
           },
-        },
-      })
+        })
 
-      const imageFiles = result.files?.filter((f) => f.mediaType?.startsWith("image/")) || []
+        const images = result.data?.images || []
+        if (images.length === 0) {
+          return NextResponse.json<ErrorResponse>(
+            { error: "No image generated", details: "The model did not return any images" },
+            { status: 500 },
+          )
+        }
 
-      if (imageFiles.length === 0) {
-        return NextResponse.json<ErrorResponse>(
-          { error: "No image generated", details: "The model did not return any images" },
-          { status: 500 },
-        )
+        return NextResponse.json<GenerateImageResponse>({
+          url: images[0].url,
+          prompt: prompt,
+          description: "Image generated successfully",
+        })
+      } catch (error) {
+        console.error("Fal AI text-to-image error:", error)
+        throw error
       }
-
-      const firstImage = imageFiles[0]
-      const imageUrl = `data:${firstImage.mediaType};base64,${firstImage.base64}`
-
-      return NextResponse.json<GenerateImageResponse>({
-        url: imageUrl,
-        prompt: prompt,
-        description: result.text || "",
-      })
     } else if (mode === "image-editing") {
       const image1 = formData.get("image1") as File
       const image2 = formData.get("image2") as File
@@ -173,55 +152,36 @@ export async function POST(request: NextRequest) {
       const image1DataUrl = await convertToDataUrl(hasImage1 ? image1 || image1Url : "")
       const image2DataUrl = hasImage2 ? await convertToDataUrl(image2 || image2Url) : null
 
-      const messageParts: Array<{ type: "text" | "image"; text?: string; image?: string }> = []
-
-      messageParts.push({ type: "image", image: image1DataUrl })
-      if (image2DataUrl) {
-        messageParts.push({ type: "image", image: image2DataUrl })
-      }
-
-      const editingPrompt = hasImage2
-        ? `${prompt}. Combine these two images creatively while following the instructions.`
-        : `${prompt}. Edit or transform this image based on the instructions.`
-
-      messageParts.push({ type: "text", text: editingPrompt })
-
-      const result = await generateText({
-        model,
-        messages: [
-          {
-            role: "user",
-            // @ts-ignore - Type issue with content parts
-            content: messageParts,
+      try {
+        const result = await fal.subscribe<{
+          images: Array<{ url: string }>
+          timings: Record<string, unknown>
+        }>(FAL_MODELS.NANO_BANANA_EDIT_IMAGE, {
+          input: {
+            prompt: prompt,
+            image_url: image1DataUrl,
+            ...(image2DataUrl && { mask_url: image2DataUrl }),
+            aspect_ratio: aspectRatio || "1:1",
           },
-        ],
-        providerOptions: {
-          google: {
-            responseModalities: ["IMAGE"],
-            imageConfig: {
-              aspectRatio: geminiAspectRatio,
-            },
-          },
-        },
-      })
+        })
 
-      const imageFiles = result.files?.filter((f) => f.mediaType?.startsWith("image/")) || []
+        const images = result.data?.images || []
+        if (images.length === 0) {
+          return NextResponse.json<ErrorResponse>(
+            { error: "No image generated", details: "The model did not return any images" },
+            { status: 500 },
+          )
+        }
 
-      if (imageFiles.length === 0) {
-        return NextResponse.json<ErrorResponse>(
-          { error: "No image generated", details: "The model did not return any images" },
-          { status: 500 },
-        )
+        return NextResponse.json<GenerateImageResponse>({
+          url: images[0].url,
+          prompt: prompt,
+          description: "Image edited successfully",
+        })
+      } catch (error) {
+        console.error("Fal AI image-editing error:", error)
+        throw error
       }
-
-      const firstImage = imageFiles[0]
-      const imageUrl = `data:${firstImage.mediaType};base64,${firstImage.base64}`
-
-      return NextResponse.json<GenerateImageResponse>({
-        url: imageUrl,
-        prompt: editingPrompt,
-        description: result.text || "",
-      })
     } else {
       return NextResponse.json<ErrorResponse>(
         { error: "Invalid mode", details: "Mode must be 'text-to-image' or 'image-editing'" },

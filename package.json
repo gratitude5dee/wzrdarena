@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "latest",
-    "@fal-ai/client": "^1.7.2",
+    "@fal-ai/client": "latest",
     "@paper-design/shaders-react": "latest",
     "@radix-ui/react-aspect-ratio": "latest",
     "@radix-ui/react-avatar": "latest",
