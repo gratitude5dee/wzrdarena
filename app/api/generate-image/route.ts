@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import * as fal from "@fal-ai/client"
+import { fal } from "@/lib/fal"
 import { FAL_MODELS } from "@/components/image-combiner/constants"
 
 export const dynamic = "force-dynamic"
@@ -22,18 +22,6 @@ interface ErrorResponse {
 
 export async function POST(request: NextRequest) {
   try {
-    const apiKey = process.env.FAL_API_KEY
-
-    if (!apiKey) {
-      return NextResponse.json<ErrorResponse>(
-        {
-          error: "Configuration error",
-          details: "No Fal AI API key configured. Please add FAL_API_KEY to environment variables.",
-        },
-        { status: 500 },
-      )
-    }
-
     const formData = await request.formData()
     const mode = formData.get("mode") as string
     const prompt = formData.get("prompt") as string
@@ -53,10 +41,6 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       )
     }
-
-    fal.config({
-      credentials: apiKey,
-    })
 
     if (mode === "text-to-image") {
       try {

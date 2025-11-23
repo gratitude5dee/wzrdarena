@@ -1,5 +1,5 @@
 import { createFalClient } from '@fal-ai/client';
 
 export const fal = createFalClient({
-  proxyUrl: '/api/fal/proxy',
+  credentials: process.env.FAL_API_KEY,
 });
