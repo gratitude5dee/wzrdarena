@@ -192,7 +192,7 @@ export function useImageGeneration({
           if (!response.ok) {
             const errorData = await response.json().catch(() => ({ error: "Unknown error" }))
 
-            if (errorData.error === "Configuration error" && errorData.details?.includes("AI_GATEWAY_API_KEY")) {
+            if (errorData.error === "Configuration error" && errorData.details?.includes("FAL_API_KEY")) {
               clearInterval(progressInterval)
               setGenerations((prev) => prev.filter((gen) => gen.id !== generationId))
               onApiKeyMissing?.()

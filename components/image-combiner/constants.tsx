@@ -1,5 +1,12 @@
 import type { AspectRatioOption } from "./types"
 
+export const FAL_MODELS = {
+  FLUX_TEXT_TO_IMAGE: "fal-ai/alpha-image-232/text-to-image",
+  FLUX_EDIT_IMAGE: "fal-ai/alpha-image-232/edit-image",
+  NANO_BANANA_TEXT_TO_IMAGE: "fal-ai/nano-banana-pro",
+  NANO_BANANA_EDIT_IMAGE: "fal-ai/nano-banana-pro/edit",
+} as const
+
 export const DEFAULT_ASPECT_RATIOS: AspectRatioOption[] = [
   {
     value: "square",
